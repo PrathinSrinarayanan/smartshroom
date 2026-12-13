@@ -1,0 +1,11 @@
+# Local data and logs
+*.db
+*.db-journal
+*.log
+# Editor backups / temp files
+*.save
+*~
+.lgd-nfy*
+__pycache__/
+*.pyc
+.venv/

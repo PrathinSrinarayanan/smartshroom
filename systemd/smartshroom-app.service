@@ -1,0 +1,11 @@
+[Unit]
+Description=SmartShroom web dashboard (Flask)
+
+[Service]
+WorkingDirectory=%h/smartshroom
+ExecStart=/usr/bin/python3 -u app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

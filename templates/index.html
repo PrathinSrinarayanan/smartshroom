@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>SmartShroom</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 12px; }
+    select { font-size: 16px; margin-bottom: 12px; }
+    canvas { margin-bottom: 24px; }
+  </style>
+</head>
+<body>
+  <h1>SmartShroom</h1>
+  <label>Show last
+    <select id="hours">
+      <option value="6">6 hours</option>
+      <option value="24" selected>24 hours</option>
+      <option value="168">7 days</option>
+      <option value="336">14 days</option>
+    </select>
+  </label>
+
+  <canvas id="tempChart"></canvas>
+  <canvas id="co2Chart"></canvas>
+  <canvas id="humChart"></canvas>
+
+  <script>
+    const charts = {};
+    function draw(id, label, color, labels, data) {
+      if (charts[id]) charts[id].destroy();
+      charts[id] = new Chart(document.getElementById(id), {
+        type: "line",
+        data: { labels, datasets: [{ label, data, borderColor: color, pointRadius: 0, tension: 0.3 }] },
+        options: { scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+      });
+    }
+    async function load() {
+      const h = document.getElementById("hours").value;
+      const t = await (await fetch(`/api/temperature?hours=${h}`)).json();
+      const c = await (await fetch(`/api/co2?hours=${h}`)).json();
+      const a = await (await fetch(`/api/atmosphere?hours=${h}`)).json();
+      draw("tempChart", "Temperature (°C)", "tomato", t.map(r => r.timestamp), t.map(r => r.value_c));
+      draw("co2Chart", "CO2 (ppm)", "seagreen", c.map(r => r.timestamp), c.map(r => r.value_ppm));
+      draw("humChart", "Humidity (%)", "steelblue", a.map(r => r.timestamp), a.map(r => r.humidity_pct));
+    }
+    document.getElementById("hours").addEventListener("change", load);
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>
