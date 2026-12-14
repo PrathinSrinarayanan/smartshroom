@@ -3,7 +3,6 @@ Description=SmartShroom sensor logger (DHT11 + CCS811)
 
 [Service]
 WorkingDirectory=%h/smartshroom
-ExecStartPre=/usr/bin/python3 setup_db.py
 ExecStart=/usr/bin/python3 -u log_sensors.py
 Restart=always
 RestartSec=10

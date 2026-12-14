@@ -1,38 +1,71 @@
-import os, sqlite3
+import os, threading, time
+from datetime import datetime
+
 from flask import Flask, jsonify, render_template, request
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-DB = os.path.join(BASE, "sensors.db")
+from firebase_client import readings
+
 app = Flask(__name__)
 
-QUERIES = {
-    "temperature": "SELECT timestamp, value_c FROM temperature",
-    "co2": "SELECT timestamp, value_ppm FROM co2",
-    "atmosphere": "SELECT timestamp, humidity_pct, pressure_hpa FROM atmosphere",
+MAX_HOURS = 14 * 24     # longest range the dashboard offers
+REFRESH_MIN_S = 5       # don't ask Firebase more often than this
+
+# Each API table maps to the reading fields it returns (first one is required).
+TABLES = {
+    "temperature": {"value_c": "temperature_c"},
+    "co2": {"value_ppm": "co2_ppm"},
+    "atmosphere": {"humidity_pct": "humidity_pct", "pressure_hpa": "pressure_hpa"},
 }
+
+# Recent readings kept in memory, so each refresh only downloads what is new.
+cache = {}  # epoch-ms key (str) -> record, oldest first
+last_refresh = 0.0
+lock = threading.Lock()
+
+
+def refresh():
+    global last_refresh
+    with lock:
+        if time.time() - last_refresh < REFRESH_MIN_S:
+            return
+        cutoff = str(int((time.time() - MAX_HOURS * 3600) * 1000))
+        start = next(reversed(cache)) if cache else cutoff
+        new = readings().order_by_key().start_at(start).get() or {}
+        cache.update(new)
+        for key in [k for k in cache if k < cutoff]:
+            del cache[key]
+        last_refresh = time.time()
+
 
 @app.after_request
 def allow_other_sites(resp):
     resp.headers["Access-Control-Allow-Origin"] = "*"
     return resp
 
+
 @app.route("/")
 def home():
     return render_template("index.html")
 
+
 @app.route("/api/<table>")
 def api(table):
-    if table not in QUERIES:
+    if table not in TABLES:
         return jsonify(error="unknown table"), 404
-    hours = request.args.get("hours", 24, type=int)
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
-    rows = conn.execute(
-        QUERIES[table] + " WHERE timestamp >= datetime('now','localtime', ?) ORDER BY timestamp",
-        (f"-{hours} hours",),
-    ).fetchall()
-    conn.close()
-    return jsonify([dict(r) for r in rows])
+    hours = min(request.args.get("hours", 24, type=int), MAX_HOURS)
+    refresh()
+    since = str(int((time.time() - hours * 3600) * 1000))
+    fields = TABLES[table]
+    required = next(iter(fields.values()))
+    rows = []
+    with lock:
+        for key, rec in cache.items():
+            if key >= since and isinstance(rec, dict) and required in rec:
+                row = {"timestamp": datetime.fromtimestamp(int(key) / 1000).strftime("%Y-%m-%d %H:%M:%S")}
+                row.update({out: rec.get(src) for out, src in fields.items()})
+                rows.append(row)
+    return jsonify(rows)
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)),

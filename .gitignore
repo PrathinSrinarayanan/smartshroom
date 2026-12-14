@@ -1,7 +1,14 @@
+# Secrets: Firebase service-account key and local settings
+.env
+firebase-key.json
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+
 # Local data and logs
 *.db
 *.db-journal
 *.log
+
 # Editor backups / temp files
 *.save
 *~
@@ -9,3 +16,4 @@
 __pycache__/
 *.pyc
 .venv/
+venv/
