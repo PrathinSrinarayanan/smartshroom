@@ -4,9 +4,12 @@ Raspberry Pi monitor for a mushroom grow space. It reads temperature, humidity
 and CO2 every 10 seconds, uploads them to a Firebase Realtime Database, and
 shows them on a web dashboard.
 
-Because the readings are in Firebase, you can see them from anywhere: in the
-Firebase console, through the Firebase REST API, or with your own app. The
-dashboard itself runs on the Pi.
+Live dashboard: **https://prathinsrinarayanan.github.io/smartshroom/**
+
+The live dashboard is a static page in [`docs/`](docs/), served by GitHub
+Pages, that reads the readings straight from Firebase. It works even when
+the Pi is off (it then shows the last readings). The Pi also serves its own
+dashboard on your local network.
 
 ## Hardware
 
@@ -24,9 +27,10 @@ Check that the CCS811 is found with `i2cdetect -y 1` (look for `5a`).
 2. **Build → Realtime Database → Create database**. Pick a location and start in
    **locked mode**. Copy the database URL shown at the top of the page
    (like `https://your-project-id-default-rtdb.firebaseio.com`).
-3. In the **Rules** tab, paste the contents of [`database.rules.json`](database.rules.json)
-   and publish. These rules block all public access; the Pi uses an admin key, which
-   is not affected by them.
+3. Publish the security rules in [`database.rules.json`](database.rules.json), either by
+   pasting them into the **Rules** tab or by running `python3 deploy_rules.py` after
+   step 5. They let anyone read `/readings` (for the public dashboard) and block
+   everything else. The Pi uses an admin key, which is not affected by them.
 4. **Project settings (gear icon) → Service accounts → Generate new private key**.
    Save the downloaded file in this folder as `firebase-key.json`.
    This key gives full access to your project: **never commit or share it**
@@ -111,7 +115,8 @@ A field is missing when its sensor gave no reading that cycle.
 - `log_sensors.py`: sensor logger
 - `app.py`, `templates/index.html`: Flask dashboard and JSON API (`/api/temperature`, `/api/co2`, `/api/atmosphere`, each with `?hours=N`, up to 336)
 - `firebase_client.py`: Firebase connection shared by the scripts
-- `database.rules.json`: Realtime Database security rules
+- `docs/index.html`: public dashboard for GitHub Pages (set the database URL at the top of its script if you fork this)
+- `database.rules.json`, `deploy_rules.py`: Realtime Database security rules and a script to publish them
 - `migrate_sqlite.py`: one-off copy of old SQLite data to Firebase
 - `mock_data.py`: fake readings for testing
 - `systemd/`, `install_services.sh`: boot-time services
