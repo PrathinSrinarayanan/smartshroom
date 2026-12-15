@@ -1,5 +1,7 @@
 # Secrets: Firebase service-account key and local settings
 .env
+*.env
+!.env.example
 firebase-key.json
 *-firebase-adminsdk-*.json
 serviceAccount*.json
