@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartShroom</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 12px; color: #222; }
+    select { font-size: 16px; margin-bottom: 12px; }
+    canvas { margin-bottom: 24px; }
+    .now { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 20px; }
+    .tile { flex: 1; min-width: 140px; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; }
+    .tile b { display: block; font-size: 26px; margin-top: 4px; }
+    #status { color: #777; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>SmartShroom</h1>
+  <div class="now">
+    <div class="tile">Temperature<b id="nowTemp">–</b></div>
+    <div class="tile">Humidity<b id="nowHum">–</b></div>
+    <div class="tile">CO2<b id="nowCo2">–</b></div>
+  </div>
+  <p id="status">Loading…</p>
+  <label>Show last
+    <select id="hours">
+      <option value="6">6 hours</option>
+      <option value="24" selected>24 hours</option>
+      <option value="168">7 days</option>
+      <option value="336">14 days</option>
+    </select>
+  </label>
+
+  <canvas id="tempChart"></canvas>
+  <canvas id="co2Chart"></canvas>
+  <canvas id="humChart"></canvas>
+
+  <script>
+    // Readings are read directly from the Firebase Realtime Database REST API.
+    // Keys are epoch milliseconds, so a key range is a time range.
+    const DB_URL = "https://smartshroom-1406b-default-rtdb.firebaseio.com";
+    const MAX_POINTS = 1000;  // longer ranges are averaged down to this many points
+
+    const readings = {};      // key -> record, everything fetched so far
+    let fetchedFrom = null;   // oldest key fetched
+    let newestKey = null;     // newest key fetched
+
+    async function fetchRange(startKey, endKey) {
+      let url = `${DB_URL}/readings.json?orderBy=${encodeURIComponent('"$key"')}`
+              + `&startAt=${encodeURIComponent(`"${startKey}"`)}`;
+      if (endKey) url += `&endAt=${encodeURIComponent(`"${endKey}"`)}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`Firebase answered ${resp.status}`);
+      const data = await resp.json() || {};
+      Object.assign(readings, data);
+      for (const k of Object.keys(data)) if (!newestKey || k > newestKey) newestKey = k;
+    }
+
+    async function update() {
+      const hours = +document.getElementById("hours").value;
+      const since = String(Date.now() - hours * 3600e3);
+      if (fetchedFrom === null) {
+        await fetchRange(since);
+        fetchedFrom = since;
+      } else {
+        if (since < fetchedFrom) {         // longer range chosen: fetch the older part only
+          await fetchRange(since, fetchedFrom);
+          fetchedFrom = since;
+        }
+        await fetchRange(newestKey || since);  // new readings since last time
+      }
+      const keys = Object.keys(readings).filter(k => k >= since).sort();
+      draw(keys);
+    }
+
+    function series(keys, field) {
+      const pts = keys.filter(k => readings[k][field] != null)
+                      .map(k => [+k, readings[k][field]]);
+      if (pts.length <= MAX_POINTS) return pts;
+      const size = Math.ceil(pts.length / MAX_POINTS), out = [];
+      for (let i = 0; i < pts.length; i += size) {
+        const b = pts.slice(i, i + size);
+        out.push([b[Math.floor(b.length / 2)][0], b.reduce((s, p) => s + p[1], 0) / b.length]);
+      }
+      return out;
+    }
+
+    const charts = {};
+    const fmt = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    function chart(id, label, color, pts) {
+      if (charts[id]) charts[id].destroy();
+      charts[id] = new Chart(document.getElementById(id), {
+        type: "line",
+        data: { labels: pts.map(p => fmt(p[0])),
+                datasets: [{ label, data: pts.map(p => +p[1].toFixed(1)), borderColor: color, pointRadius: 0, tension: 0.3 }] },
+        options: { animation: false, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+      });
+    }
+
+    function latest(keys, field) {
+      for (let i = keys.length - 1; i >= 0; i--) if (readings[keys[i]][field] != null) return readings[keys[i]][field];
+      return null;
+    }
+
+    function draw(keys) {
+      chart("tempChart", "Temperature (°C)", "tomato", series(keys, "temperature_c"));
+      chart("co2Chart", "CO2 (ppm)", "seagreen", series(keys, "co2_ppm"));
+      chart("humChart", "Humidity (%)", "steelblue", series(keys, "humidity_pct"));
+      const t = latest(keys, "temperature_c"), h = latest(keys, "humidity_pct"), c = latest(keys, "co2_ppm");
+      document.getElementById("nowTemp").textContent = t == null ? "–" : `${t} °C`;
+      document.getElementById("nowHum").textContent = h == null ? "–" : `${h} %`;
+      document.getElementById("nowCo2").textContent = c == null ? "–" : `${c} ppm`;
+      const last = keys.length ? fmt(+keys[keys.length - 1]) : "never in this range";
+      document.getElementById("status").textContent = `Last reading: ${last}. Updates every 30 seconds.`;
+    }
+
+    async function safeUpdate() {
+      try { await update(); }
+      catch (e) { document.getElementById("status").textContent = `Couldn't load readings: ${e.message}`; }
+    }
+    document.getElementById("hours").addEventListener("change", safeUpdate);
+    safeUpdate();
+    setInterval(safeUpdate, 30000);
+  </script>
+</body>
+</html>

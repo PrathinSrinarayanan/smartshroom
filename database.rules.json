@@ -3,6 +3,7 @@
     ".read": false,
     ".write": false,
     "readings": {
+      ".read": true,
       ".indexOn": ["source"]
     }
   }
