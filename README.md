@@ -113,7 +113,7 @@ A field is missing when its sensor gave no reading that cycle.
 ## Files
 
 - `log_sensors.py`: sensor logger
-- `app.py`, `templates/index.html`: Flask dashboard and JSON API (`/api/temperature`, `/api/co2`, `/api/atmosphere`, each with `?hours=N`, up to 336)
+- `app.py`, `templates/index.html`: Flask dashboard and JSON API (`/api/temperature`, `/api/co2`, `/api/atmosphere`, each with `?hours=N`, up to 336; `/api/status` for whether readings are still arriving)
 - `firebase_client.py`: Firebase connection shared by the scripts
 - `docs/index.html`: public dashboard for GitHub Pages (set the database URL at the top of its script if you fork this)
 - `database.rules.json`, `deploy_rules.py`: Realtime Database security rules and a script to publish them

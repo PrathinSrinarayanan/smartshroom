@@ -9,6 +9,7 @@ app = Flask(__name__)
 
 MAX_HOURS = 14 * 24     # longest range the dashboard offers
 REFRESH_MIN_S = 5       # don't ask Firebase more often than this
+STALE_S = 60            # the logger uploads every 10 s; older than this means stopped
 
 # Each API table maps to the reading fields it returns (first one is required).
 TABLES = {
@@ -46,6 +47,18 @@ def allow_other_sites(resp):
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.route("/api/status")
+def status():
+    refresh()
+    with lock:
+        newest = next(reversed(cache), None)
+    if newest is None:
+        return jsonify(running=False, last_reading=None)
+    ts = int(newest) / 1000
+    return jsonify(running=time.time() - ts < STALE_S,
+                   last_reading=datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S"))
 
 
 @app.route("/api/<table>")

@@ -8,10 +8,14 @@
     body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 12px; }
     select { font-size: 16px; margin-bottom: 12px; }
     canvas { margin-bottom: 24px; }
+    #running { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: bold; background: #eee; color: #555; }
+    #running.on { background: #e3f4e6; color: #1b6e2e; }
+    #running.off { background: #fde8e6; color: #a82315; }
   </style>
 </head>
 <body>
   <h1>SmartShroom</h1>
+  <p><span id="running">Checking status…</span></p>
   <label>Show last
     <select id="hours">
       <option value="6">6 hours</option>
@@ -44,6 +48,23 @@
       draw("co2Chart", "CO2 (ppm)", "seagreen", c.map(r => r.timestamp), c.map(r => r.value_ppm));
       draw("humChart", "Humidity (%)", "steelblue", a.map(r => r.timestamp), a.map(r => r.humidity_pct));
     }
+    async function checkRunning() {
+      const el = document.getElementById("running");
+      try {
+        const resp = await fetch("/api/status");
+        if (!resp.ok) throw new Error(resp.status);
+        const s = await resp.json();
+        el.className = s.running ? "on" : "off";
+        el.textContent = s.running ? "● System running"
+          : s.last_reading ? `● System not running (last reading ${s.last_reading})` : "● System not running";
+      } catch (e) {
+        el.className = "";
+        el.textContent = "● Status unknown";
+      }
+    }
+    checkRunning();
+    setInterval(checkRunning, 10000);
+
     document.getElementById("hours").addEventListener("change", load);
     load();
     setInterval(load, 30000);

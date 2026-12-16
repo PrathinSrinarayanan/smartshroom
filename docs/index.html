@@ -12,11 +12,15 @@
     .now { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 20px; }
     .tile { flex: 1; min-width: 140px; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; }
     .tile b { display: block; font-size: 26px; margin-top: 4px; }
+    #running { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: bold; background: #eee; color: #555; }
+    #running.on { background: #e3f4e6; color: #1b6e2e; }
+    #running.off { background: #fde8e6; color: #a82315; }
     #status { color: #777; font-size: 14px; }
   </style>
 </head>
 <body>
   <h1>SmartShroom</h1>
+  <p><span id="running">Checking status…</span></p>
   <div class="now">
     <div class="tile">Temperature<b id="nowTemp">–</b></div>
     <div class="tile">Humidity<b id="nowHum">–</b></div>
@@ -41,6 +45,7 @@
     // Keys are epoch milliseconds, so a key range is a time range.
     const DB_URL = "https://smartshroom-1406b-default-rtdb.firebaseio.com";
     const MAX_POINTS = 1000;  // longer ranges are averaged down to this many points
+    const STALE_MS = 60e3;    // the logger uploads every 10 s; older than this means stopped
 
     const readings = {};      // key -> record, everything fetched so far
     let fetchedFrom = null;   // oldest key fetched
@@ -119,6 +124,25 @@
       try { await update(); }
       catch (e) { document.getElementById("status").textContent = `Couldn't load readings: ${e.message}`; }
     }
+    function showRunning(state, text) {
+      const el = document.getElementById("running");
+      el.className = state;
+      el.textContent = text;
+    }
+
+    // Asks for the newest reading only, so it works whatever range is selected.
+    async function checkRunning() {
+      try {
+        const resp = await fetch(`${DB_URL}/readings.json?orderBy=${encodeURIComponent('"$key"')}&limitToLast=1`);
+        if (!resp.ok) throw new Error(resp.status);
+        const newest = Object.keys(await resp.json() || {})[0];
+        if (newest && Date.now() - newest < STALE_MS) showRunning("on", "● System running");
+        else showRunning("off", newest ? `● System not running (last reading ${fmt(+newest)})` : "● System not running");
+      } catch (e) { showRunning("", "● Status unknown"); }
+    }
+    checkRunning();
+    setInterval(checkRunning, 10000);
+
     document.getElementById("hours").addEventListener("change", safeUpdate);
     safeUpdate();
     setInterval(safeUpdate, 30000);
